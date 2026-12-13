@@ -1,0 +1,33 @@
+{
+   "blockdevices": [
+      {
+         "name": "sda",
+         "type": "disk",
+         "size": 374251520,
+         "model": "Virtual Disk",
+         "rota": true,
+         "tran": null
+      },{
+         "name": "sdb",
+         "type": "disk",
+         "size": 167149568,
+         "model": "Virtual Disk",
+         "rota": true,
+         "tran": null
+      },{
+         "name": "sdc",
+         "type": "disk",
+         "size": 2147487744,
+         "model": "Virtual Disk",
+         "rota": true,
+         "tran": null
+      },{
+         "name": "sdd",
+         "type": "disk",
+         "size": 1099511627776,
+         "model": "Virtual Disk",
+         "rota": true,
+         "tran": null
+      }
+   ]
+}

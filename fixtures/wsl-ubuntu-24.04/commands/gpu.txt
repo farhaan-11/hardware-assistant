@@ -1,0 +1,4 @@
+1226:00:00.0 "3D controller" "Microsoft Corporation" "Device 008a" -p00 "" ""
+191d:00:00.0 "System peripheral" "Red Hat, Inc." "Virtio file system" -r01 -p00 "Red Hat, Inc." "Virtio file system"
+5582:00:00.0 "SCSI storage controller" "Red Hat, Inc." "Virtio 1.0 console" -r01 -p00 "Red Hat, Inc." "Virtio 1.0 console"
+da21:00:00.0 "3D controller" "Microsoft Corporation" "Basic Render Driver" -p00 "" ""

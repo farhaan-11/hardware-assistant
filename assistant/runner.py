@@ -6,12 +6,16 @@ Safety rules:
 - Only files under ALLOWED_FILE_PATHS are read; ".." is refused.
 - sudo is never used; root-only commands return needs_root instead.
 - Every failure becomes a CommandResult, never an exception.
+
+Fixture mode (HW_FIXTURES=<folder>): the same allow-list checks run, but outputs come
+from saved files (<folder>/commands/<name>.txt, <folder>/files/<system path>) and no
+command is started. HW_FIXTURES_AS_ROOT=1 pretends the assistant runs as root.
 """
 
 import os
 import shutil
 import subprocess
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from pydantic import BaseModel
@@ -58,7 +62,13 @@ def failure(error: ErrorKind, detail: str) -> CommandResult:
     return CommandResult(ok=False, error=error, detail=detail)
 
 
+def fixture_folder() -> str | None:
+    return os.environ.get("HW_FIXTURES") or None
+
+
 def is_root() -> bool:
+    if fixture_folder():
+        return os.environ.get("HW_FIXTURES_AS_ROOT") == "1"
     return os.geteuid() == 0
 
 
@@ -66,12 +76,26 @@ def run_command(name: str) -> CommandResult:
     if name not in ALLOWED_COMMANDS:
         return failure("not_allowed", f"'{name}' is not an allowed command")
 
-    arguments = ALLOWED_COMMANDS[name]
+    program = ALLOWED_COMMANDS[name][0]
+    if name in ROOT_ONLY_COMMANDS and not is_root():
+        return failure("needs_root", f"'{program}' needs root; rerun the assistant with sudo")
+    folder = fixture_folder()
+    if folder:
+        return read_fixture_command(folder, name, program)
+    return start_command(ALLOWED_COMMANDS[name])
+
+
+def read_fixture_command(folder: str, name: str, program: str) -> CommandResult:
+    saved_output = Path(folder) / "commands" / f"{name}.txt"
+    if not saved_output.is_file():
+        return failure("missing_tool", f"'{program}' is not installed (no {name}.txt in fixture)")
+    return success(saved_output.read_text(encoding="utf-8", errors="replace"))
+
+
+def start_command(arguments: list[str]) -> CommandResult:
     program = arguments[0]
     if shutil.which(program, path=SAFE_PATH) is None:
         return failure("missing_tool", f"'{program}' is not installed")
-    if name in ROOT_ONLY_COMMANDS and not is_root():
-        return failure("needs_root", f"'{program}' needs root; rerun the assistant with sudo")
 
     try:
         completed = subprocess.run(
@@ -107,11 +131,17 @@ def is_allowed_path(path: str) -> bool:
     return False
 
 
+def location_on_disk(path: str) -> str:
+    """The real system path, or its saved copy when fixture mode is on."""
+    folder = fixture_folder()
+    return str(Path(folder) / "files" / path.lstrip("/")) if folder else path
+
+
 def read_allowed_file(path: str) -> CommandResult:
     if not is_allowed_path(path):
         return failure("not_allowed", f"'{path}' is not an allowed file")
     try:
-        with open(path, encoding="utf-8", errors="replace") as file:
+        with open(location_on_disk(path), encoding="utf-8", errors="replace") as file:
             return success(file.read(MAX_OUTPUT_CHARACTERS + 1))
     except FileNotFoundError:
         return failure("missing_tool", f"'{path}' does not exist on this system")
@@ -125,7 +155,7 @@ def list_allowed_folder(path: str) -> CommandResult:
     if not is_allowed_path(path):
         return failure("not_allowed", f"'{path}' is not an allowed folder")
     try:
-        entry_names = sorted(os.listdir(path))
+        entry_names = sorted(os.listdir(location_on_disk(path)))
     except FileNotFoundError:
         return failure("missing_tool", f"'{path}' does not exist on this system")
     except PermissionError:
