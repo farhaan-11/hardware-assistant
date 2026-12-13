@@ -8,6 +8,8 @@ from assistant import parsers, runner
 from assistant.runner import CommandResult, ErrorKind
 
 POWER_SUPPLY_FOLDER = "/sys/class/power_supply"
+DMI_FOLDER = "/sys/class/dmi/id"
+LAPTOP_MODEL_FILE_NAMES = ("sys_vendor", "product_name", "product_version", "board_vendor", "board_name")
 BATTERY_FILE_NAMES = (
     "status", "capacity", "energy_full", "energy_full_design", "charge_full",
     "charge_full_design", "cycle_count", "technology", "model_name", "manufacturer",
@@ -59,6 +61,26 @@ def get_os() -> ToolResult:
     return os_result
 
 
+def read_laptop_model() -> dict[str, str]:
+    """Non-root DMI files; serial files (product_serial, board_serial) are never read."""
+    model: dict[str, str] = {}
+    for file_name in LAPTOP_MODEL_FILE_NAMES:
+        result = runner.read_allowed_file(f"{DMI_FOLDER}/{file_name}")
+        if result.ok and result.output.strip():
+            model[file_name] = result.output.strip()
+    return model
+
+
+def get_memory_slots() -> ToolResult:
+    result = parse_result(runner.run_command("memory_slots"), parsers.parse_memory_slots)
+    if result.ok:
+        return result
+    laptop_model = read_laptop_model()
+    if laptop_model:
+        result.data = {"laptop_model": laptop_model}
+    return result
+
+
 def read_battery_values(folder: str) -> dict[str, str]:
     values: dict[str, str] = {}
     for file_name in BATTERY_FILE_NAMES:
@@ -92,6 +114,7 @@ def get_battery() -> ToolResult:
 TOOLS: dict[str, Callable[[], ToolResult]] = {
     "get_cpu": get_cpu,
     "get_memory": get_memory,
+    "get_memory_slots": get_memory_slots,
     "get_disks": get_disks,
     "get_gpu": get_gpu,
     "get_os": get_os,

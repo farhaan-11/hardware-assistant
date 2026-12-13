@@ -11,6 +11,9 @@ BYTES_PER_GIB = 1024**3
 BYTES_PER_GB = 1000**3
 GPU_CLASSES = {"VGA compatible controller", "3D controller", "Display controller"}
 SKIPPED_DISK_PREFIXES = ("loop", "zram", "ram")
+SOLDERED_FORM_FACTORS = {"Row Of Chips", "Chip"}
+UNKNOWN_VALUES = {"Unknown", "Not Specified", "Not Provided", "None", ""}
+SIZE_UNITS_IN_GIB = {"KB": 1 / 1024**2, "MB": 1 / 1024, "GB": 1, "TB": 1024}
 BATTERY_ENERGY_FILES = ("energy_full", "energy_full_design")
 BATTERY_CHARGE_FILES = ("charge_full", "charge_full_design")
 
@@ -155,6 +158,68 @@ def parse_os_release(raw: str) -> dict:
         "distribution": values.get("PRETTY_NAME") or values.get("NAME"),
         "id": values.get("ID"),
         "version": values.get("VERSION_ID"),
+    }
+
+
+def split_dmidecode_blocks(raw: str) -> list[tuple[str, dict[str, str]]]:
+    """Each block: 'Handle ...' line, a title line, then tab-indented 'Key: Value' lines."""
+    blocks = []
+    for block_text in raw.split("\n\n"):
+        lines = [line for line in block_text.splitlines() if line.strip()]
+        if len(lines) < 2 or not lines[0].startswith("Handle"):
+            continue
+        fields: dict[str, str] = {}
+        for line in lines[2:]:
+            if ":" in line and line.startswith("\t") and not line.startswith("\t\t"):
+                key, value = line.strip().split(":", 1)
+                fields[key.strip()] = value.strip()
+        blocks.append((lines[1].strip(), fields))
+    return blocks
+
+
+def size_to_gib(text: str | None) -> float | None:
+    """'8192 MB' → 8.0, '32 GB' → 32.0, 'No Module Installed' → None."""
+    parts = (text or "").split()
+    if len(parts) != 2 or parts[1] not in SIZE_UNITS_IN_GIB:
+        return None
+    number = to_float(parts[0])
+    return round(number * SIZE_UNITS_IN_GIB[parts[1]], 1) if number is not None else None
+
+
+def known_value(text: str | None) -> str | None:
+    return None if text is None or text in UNKNOWN_VALUES else text
+
+
+def parse_memory_module(fields: dict[str, str]) -> dict:
+    """Serial Number, Asset Tag and Part Number are left out on purpose (privacy)."""
+    return {
+        "slot": fields.get("Locator"),
+        "size_gib": size_to_gib(fields.get("Size")),
+        "type": known_value(fields.get("Type")),
+        "speed": known_value(fields.get("Configured Memory Speed")) or known_value(fields.get("Speed")),
+        "form_factor": known_value(fields.get("Form Factor")),
+        "manufacturer": known_value(fields.get("Manufacturer")),
+    }
+
+
+def parse_memory_slots(raw: str) -> dict:
+    blocks = split_dmidecode_blocks(raw)
+    arrays = [fields for title, fields in blocks if title == "Physical Memory Array"]
+    modules = [parse_memory_module(fields) for title, fields in blocks if title == "Memory Device"]
+    if not modules:
+        raise ParseError("dmidecode shows no memory devices (no DMI data on this system?)")
+
+    installed = [module for module in modules if module["size_gib"] is not None]
+    max_capacities = [size_to_gib(array.get("Maximum Capacity")) for array in arrays]
+    known_capacities = [capacity for capacity in max_capacities if capacity is not None]
+    return {
+        "total_slots": len(modules),
+        "used_slots": len(installed),
+        "empty_slots": len(modules) - len(installed),
+        "installed_gib": round(sum(module["size_gib"] for module in installed), 1),
+        "max_capacity_gib": round(sum(known_capacities), 1) if known_capacities else None,
+        "has_soldered_memory": any(module["form_factor"] in SOLDERED_FORM_FACTORS for module in installed),
+        "modules": modules,
     }
 
 
