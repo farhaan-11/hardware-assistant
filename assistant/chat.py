@@ -7,6 +7,7 @@ from assistant import llm, prompts, tools
 from assistant.config import Settings
 
 MAX_TOOL_ROUNDS = 5
+MAX_HISTORY_TURNS = 10
 EMPTY_ANSWER_TEXT = "Sorry, I could not form an answer. Please ask again."
 TOO_MANY_ROUNDS_TEXT = "Sorry, I could not finish gathering the data for this question. Please ask it more simply."
 
@@ -18,6 +19,15 @@ class ChatReply(BaseModel):
 
 def start_messages() -> list[dict]:
     return [{"role": "system", "content": prompts.SYSTEM_PROMPT}]
+
+
+def trim_history(messages: list[dict], max_turns: int = MAX_HISTORY_TURNS) -> list[dict]:
+    """Keeps the system prompt + the last max_turns user turns; cuts only at a user message."""
+    user_indexes = [index for index, message in enumerate(messages) if message["role"] == "user"]
+    if len(user_indexes) <= max_turns:
+        return messages
+    first_kept_index = user_indexes[-max_turns]
+    return messages[:1] + messages[first_kept_index:]
 
 
 def assistant_tool_call_message(message: ChatCompletionMessage) -> dict:

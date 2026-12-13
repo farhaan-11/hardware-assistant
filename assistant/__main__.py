@@ -1,11 +1,13 @@
-"""Entry point: python -m assistant [--check | --models | --tools]"""
+"""Entry point: python -m assistant [--check | --models | --tools]; no flag starts the chat."""
 
 import argparse
 import json
 import sys
 
-from assistant import llm, tools
-from assistant.config import ConfigError, load_settings
+from assistant import chat, llm, tools
+from assistant.config import ConfigError, Settings, load_settings
+
+EXIT_WORDS = {"exit", "quit"}
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -45,6 +47,54 @@ def run_models() -> int:
     return 0
 
 
+def read_question() -> str | None:
+    """Returns the typed question, or None when the user wants to leave."""
+    try:
+        question = input("You: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
+    if question.lower() in EXIT_WORDS:
+        return None
+    return question
+
+
+def ask_one_question(settings: Settings, messages: list[dict], question: str) -> None:
+    """Prints the answer; on an OpenAI error, removes this turn so history stays valid."""
+    turn_start = len(messages)
+    messages.append({"role": "user", "content": question})
+    try:
+        reply = chat.answer(settings, messages)
+    except llm.LLMError as error:
+        del messages[turn_start:]
+        print(f"Assistant: (error: {error})\n")
+        return
+    except KeyboardInterrupt:
+        del messages[turn_start:]
+        print("\nAssistant: (question cancelled)\n")
+        return
+    print(f"Assistant: {reply.text}\n")
+
+
+def run_chat() -> int:
+    try:
+        settings = load_settings()
+    except ConfigError as error:
+        print(f"chat: failed ({error})")
+        return 1
+    print("Hardware assistant. Ask about your laptop's hardware. Type 'exit' to quit.\n")
+    messages = chat.start_messages()
+    while True:
+        question = read_question()
+        if question is None:
+            print("Bye.")
+            return 0
+        if not question:
+            continue
+        ask_one_question(settings, messages, question)
+        messages = chat.trim_history(messages)
+
+
 def main() -> int:
     arguments = parse_arguments()
     if arguments.check:
@@ -53,8 +103,7 @@ def main() -> int:
         return run_models()
     if arguments.tools:
         return run_all_tools()
-    print("Chat is not built yet. Use --check, --models or --tools.")
-    return 0
+    return run_chat()
 
 
 if __name__ == "__main__":
