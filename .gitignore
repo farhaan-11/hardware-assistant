@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Local notes: only README.md goes to GitHub
+*.md
+!README.md
+
+# Claude local settings
+.claude/
