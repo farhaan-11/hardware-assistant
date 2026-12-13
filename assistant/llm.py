@@ -2,6 +2,7 @@
 
 import openai
 from openai import OpenAI
+from openai.types.chat import ChatCompletionMessage
 
 from assistant.config import Settings
 
@@ -48,13 +49,36 @@ def list_models(settings: Settings) -> list[str]:
     return sorted(model.id for model in models)
 
 
-def ping(settings: Settings) -> None:
+def require_model(settings: Settings) -> str:
     if not settings.openai_model:
         raise LLMError("OPENAI_MODEL is empty in .env (run --models to pick one)")
+    return settings.openai_model
+
+
+def ask_with_tools(settings: Settings, messages: list[dict], tool_schemas: list[dict]) -> ChatCompletionMessage:
+    """One model turn: returns either tool calls or a final text answer."""
+    model = require_model(settings)
     client = make_client(settings)
     try:
         response = client.chat.completions.create(
-            model=settings.openai_model,
+            model=model,
+            messages=messages,
+            tools=tool_schemas,
+            temperature=0,
+        )
+    except openai.OpenAIError as error:
+        raise LLMError(explain_openai_error(error)) from error
+    if not response.choices:
+        raise LLMError("model returned no answer")
+    return response.choices[0].message
+
+
+def ping(settings: Settings) -> None:
+    model = require_model(settings)
+    client = make_client(settings)
+    try:
+        response = client.chat.completions.create(
+            model=model,
             messages=[{"role": "user", "content": "Reply with the single word: ok"}],
             temperature=0,
         )
