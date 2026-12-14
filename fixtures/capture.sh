@@ -33,10 +33,13 @@ save_command() {
   fi
 }
 
+# Optional 2nd argument: the path to save under, when the real name is not safe
+# on every filesystem (PCI addresses contain ':', which Windows cannot store).
 save_file() {
   local source="$1"
+  local saved_as="${2:-$1}"
   [ -r "$source" ] || return 0
-  local target="$output_folder/files$source"
+  local target="$output_folder/files$saved_as"
   mkdir -p "$(dirname "$target")"
   redact < "$source" > "$target" 2> /dev/null || rm -f "$target"
 }
@@ -64,11 +67,15 @@ done
 save_file /proc/cpuinfo
 save_file /proc/meminfo
 for folder in /sys/bus/pci/devices/*; do
+  safe_name="$(basename "$folder" | tr ':' '_')"
   for name in class vendor device; do
-    save_file "$folder/$name"
+    save_file "$folder/$name" "/sys/bus/pci/devices/$safe_name/$name"
   done
 done
 for folder in /sys/block/*; do
+  case "$(basename "$folder")" in
+    loop*|ram*|zram*) continue ;;  # virtual devices, skipped by the parser too
+  esac
   for name in size queue/rotational device/model; do
     save_file "$folder/$name"
   done
