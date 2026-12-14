@@ -1,7 +1,7 @@
 """Answer eval: asks each question in eval/questions.json and checks the reply.
 
 Run from the project folder: python -m eval.run_eval
-Uses the saved WSL fixture unless HW_FIXTURES is already set.
+Each case runs on a saved fixture (default: the WSL one), so scores are repeatable.
 """
 
 import json
@@ -23,6 +23,8 @@ DEFAULT_FIXTURE = "fixtures/wsl-ubuntu-24.04"
 class EvalCase(BaseModel):
     id: str
     question: str
+    fixture: str = DEFAULT_FIXTURE
+    as_root: bool = False
     expect_tools: list[str] = []
     expect_no_tools: bool = False
     expect_all: list[str] = []
@@ -32,6 +34,7 @@ class EvalCase(BaseModel):
 
 class EvalResult(BaseModel):
     id: str
+    fixture: str
     passed: bool
     problems: list[str]
     tools_used: list[str]
@@ -68,17 +71,25 @@ def find_problems(case: EvalCase, answer_text: str, tools_used: list[str]) -> li
     return problems
 
 
+def use_fixture(case: EvalCase) -> None:
+    """The runner reads these on every call, so setting them here switches the machine."""
+    os.environ["HW_FIXTURES"] = case.fixture
+    os.environ["HW_FIXTURES_AS_ROOT"] = "1" if case.as_root else "0"
+
+
 def run_case(settings: Settings, case: EvalCase) -> EvalResult:
     """Each question starts a fresh chat, so cases do not affect each other."""
+    use_fixture(case)
     messages = chat.start_messages()
     messages.append({"role": "user", "content": case.question})
     try:
         reply = chat.answer(settings, messages)
     except llm.LLMError as error:
-        return EvalResult(id=case.id, passed=False, problems=[f"openai error: {error}"], tools_used=[], answer="")
+        return EvalResult(id=case.id, fixture=case.fixture, passed=False, problems=[f"openai error: {error}"], tools_used=[], answer="")
     problems = find_problems(case, reply.text, reply.tools_used)
     return EvalResult(
         id=case.id,
+        fixture=case.fixture,
         passed=not problems,
         problems=problems,
         tools_used=reply.tools_used,
@@ -88,7 +99,7 @@ def run_case(settings: Settings, case: EvalCase) -> EvalResult:
 
 def print_result(result: EvalResult) -> None:
     status = "PASS" if result.passed else "FAIL"
-    print(f"[{status}] {result.id}  tools={result.tools_used}")
+    print(f"[{status}] {result.id}  fixture={result.fixture}  tools={result.tools_used}")
     for problem in result.problems:
         print(f"        - {problem}")
     if not result.passed:
@@ -96,13 +107,11 @@ def print_result(result: EvalResult) -> None:
 
 
 def main() -> int:
-    os.environ.setdefault("HW_FIXTURES", DEFAULT_FIXTURE)
     try:
         settings = load_settings()
     except ConfigError as error:
         print(f"eval: failed ({error})")
         return 1
-    print(f"Fixture: {os.environ['HW_FIXTURES']}\n")
 
     results: list[EvalResult] = []
     for case in load_cases():

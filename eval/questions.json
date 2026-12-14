@@ -24,6 +24,14 @@
     "expect_any": ["root", "sudo"]
   },
   {
+    "id": "ram_upgrade_real_laptop",
+    "question": "Can I add more RAM, and how much?",
+    "fixture": "fixtures/hp-15-fd1254tu",
+    "as_root": true,
+    "expect_tools": ["get_memory_slots"],
+    "expect_all": ["16", "32", "replac"]
+  },
+  {
     "id": "gpu_model",
     "question": "What graphics card do I have?",
     "expect_tools": ["get_gpu"],
