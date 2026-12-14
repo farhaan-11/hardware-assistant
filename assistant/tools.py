@@ -16,6 +16,7 @@ PCI_DEVICE_FILE_NAMES = ("class", "vendor", "device")
 BLOCK_DEVICES_FOLDER = "/sys/block"
 BLOCK_DEVICE_FILE_NAMES = ("size", "queue/rotational", "device/model")
 LAPTOP_MODEL_FILE_NAMES = ("sys_vendor", "product_name", "product_version", "board_vendor", "board_name")
+VM_DEPENDENT_TOOLS = {"get_memory", "get_disks", "get_gpu"}
 BATTERY_FILE_NAMES = (
     "status", "capacity", "energy_full", "energy_full_design", "charge_full",
     "charge_full_design", "cycle_count", "technology", "model_name", "manufacturer",
@@ -198,10 +199,26 @@ TOOLS: dict[str, Callable[[], ToolResult]] = {
 }
 
 
+def machine_is_virtual() -> bool | None:
+    """The VM flag from get_cpu (lscpu or /proc/cpuinfo); None when the CPU cannot be read."""
+    cpu_result = get_cpu()
+    if not cpu_result.ok or cpu_result.data is None:
+        return None
+    return cpu_result.data.get("running_inside_vm")
+
+
+def add_vm_flag(result: ToolResult) -> ToolResult:
+    """Inside a VM, RAM is only the VM's share and disks/GPUs are virtual; the LLM must know."""
+    if result.ok and result.data is not None:
+        result.data["running_inside_vm"] = machine_is_virtual()
+    return result
+
+
 def run_tool(name: str) -> ToolResult:
     if name not in TOOLS:
         return tool_failure("not_allowed", f"'{name}' is not a known tool")
     try:
-        return TOOLS[name]()
+        result = TOOLS[name]()
+        return add_vm_flag(result) if name in VM_DEPENDENT_TOOLS else result
     except Exception as error:  # last safety net: a tool bug must not crash the chat
         return tool_failure("failed", f"tool '{name}' crashed: {type(error).__name__}")

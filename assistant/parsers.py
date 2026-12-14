@@ -355,18 +355,19 @@ def system_memory_blocks(blocks: list[DmiBlock]) -> tuple[list[DmiBlock], list[D
     return system_arrays, system_devices
 
 
-def upgrade_advice(
+BOARD_MAXIMUM_NOTE = " Note: the maximum is what the board reports; the real limit can differ."
+
+
+def upgrade_steps(
     total_slots: int,
     empty_slots: int,
     replaceable_slots: int,
     soldered_gib: float,
     installed_gib: float,
-    max_gib: float | None,
-) -> str | None:
-    """The upgrade answer, worked out here so the LLM does not have to do the maths.
-    Assumes the board's maximum is shared equally by its slots (true for most laptops)."""
-    if max_gib is None:
-        return None
+    max_gib: float,
+) -> str:
+    """The upgrade sentence for one case. Assumes the board's maximum is shared
+    equally by its slots (true for most laptops)."""
     if installed_gib >= max_gib:
         return f"Already at the maximum the board reports ({max_gib:g} GiB)."
     max_per_slot = max_gib / total_slots
@@ -383,6 +384,21 @@ def upgrade_advice(
         f"All {total_slots} slots are full. Replacing the {replaceable_slots} removable module(s) "
         f"with {max_per_slot:g} GiB modules gives {reachable_gib:g} GiB."
     )
+
+
+def upgrade_advice(
+    total_slots: int,
+    empty_slots: int,
+    replaceable_slots: int,
+    soldered_gib: float,
+    installed_gib: float,
+    max_gib: float | None,
+) -> str | None:
+    """The upgrade answer, worked out here so the LLM does not have to do the maths."""
+    if max_gib is None:
+        return None
+    steps = upgrade_steps(total_slots, empty_slots, replaceable_slots, soldered_gib, installed_gib, max_gib)
+    return steps + BOARD_MAXIMUM_NOTE
 
 
 def parse_memory_slots(raw: str) -> dict:
