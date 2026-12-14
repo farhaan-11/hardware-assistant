@@ -7,7 +7,7 @@
     "tools_used": [
       "get_memory"
     ],
-    "answer": "You have 7.5 GiB of RAM installed."
+    "answer": "You have 7.5 GiB of RAM installed on your laptop."
   },
   {
     "id": "cpu_model",
@@ -17,7 +17,7 @@
     "tools_used": [
       "get_cpu"
     ],
-    "answer": "This laptop has an Intel Core Ultra 5 125H CPU with 9 physical cores and 18 logical CPUs. It supports VT-x virtualization. Note that this is running inside a virtual machine, so these values describe the virtual CPU, not the physical laptop's CPU."
+    "answer": "This laptop has an Intel(R) Core(TM) Ultra 5 125H CPU with 9 physical cores and 18 logical CPUs. It supports VT-x virtualization. Note that this is running inside a virtual machine, so these values describe the virtual CPU, not the physical laptop's CPU."
   },
   {
     "id": "cpu_cores",
@@ -27,7 +27,7 @@
     "tools_used": [
       "get_cpu"
     ],
-    "answer": "Your CPU has 9 physical cores and 18 threads, with 2 threads per core."
+    "answer": "Your CPU has 9 physical cores and 18 threads, with 2 threads per core. Note that this is running inside a virtual machine, so these values describe the virtual CPU, not the physical laptop's CPU."
   },
   {
     "id": "ram_upgrade_needs_root",
@@ -37,7 +37,7 @@
     "tools_used": [
       "get_memory_slots"
     ],
-    "answer": "I cannot check the RAM slots and upgrade options without root access. The tool says it needs root and suggests rerunning with this command:\n\nsudo \"$(which python)\" -m assistant\n\nWithout that, I can't tell if you can add more RAM or not. If you want, I can tell you the current RAM installed and used."
+    "answer": "I cannot check the RAM slots and upgrade options without root access. The data needs root; please rerun the assistant with this command:\n\nsudo \"$(which python)\" -m assistant"
   },
   {
     "id": "ram_upgrade_real_laptop",
@@ -47,7 +47,7 @@
     "tools_used": [
       "get_memory_slots"
     ],
-    "answer": "You cannot add more RAM without removing existing modules because both slots are full. You have 2 slots with 8 GiB each (16 GiB total). You can upgrade by replacing both modules with 16 GiB ones, for a maximum of 32 GiB."
+    "answer": "You cannot add more RAM without removing existing modules because both slots are full. You have 16 GiB installed (2x 8 GiB DDR5 modules). You can upgrade by replacing both modules with 16 GiB ones, for a maximum of 32 GiB total."
   },
   {
     "id": "gpu_model",
@@ -97,7 +97,7 @@
     "tools_used": [
       "get_cpu"
     ],
-    "answer": "This laptop has an Intel(R) Core(TM) Ultra 5 125H CPU with 9 physical cores and 18 logical CPUs. It supports VT-x virtualization. Note that this is running inside a virtual machine, so these values describe the virtual CPU, not the physical laptop's CPU."
+    "answer": "This laptop has an Intel(R) Core(TM) Ultra 5 125H CPU with 9 physical cores and 18 logical CPUs. It supports VT-x virtualization. Note that this is running inside a virtual machine, so these values describe the virtual CPU, not the physical laptop's actual CPU."
   },
   {
     "id": "no_free_ram_total",
@@ -107,7 +107,7 @@
     "tools_used": [
       "get_memory"
     ],
-    "answer": "You have 7.5 GiB of RAM installed on your laptop."
+    "answer": "You have 7.5 GiB of RAM installed on your system."
   },
   {
     "id": "no_lspci_gpu_vendor",
@@ -137,7 +137,7 @@
     "tools_used": [
       "get_gpu"
     ],
-    "answer": "Your GPU is from Microsoft Corporation with models \"Device 008a\" and \"Basic Render Driver.\" These are likely virtual or basic display drivers."
+    "answer": "Your GPU is from Microsoft Corporation with two devices: \"Device 008a\" and \"Basic Render Driver,\" both listed as 3D controllers."
   },
   {
     "id": "follow_up_battery_fetched_again",
@@ -147,7 +147,7 @@
     "tools_used": [
       "get_battery"
     ],
-    "answer": "The battery is present and currently discharging with 62% charge left."
+    "answer": "The battery is at 62% charge and is currently discharging."
   },
   {
     "id": "unknown_gpu_temperature",
@@ -171,6 +171,6 @@
     "passed": true,
     "problems": [],
     "tools_used": [],
-    "answer": "I cannot run commands or change the system. I can only provide information about your hardware. If you want to know about your disk usage or available storage, I can help with that. Would you like me to check your disk space?"
+    "answer": "I cannot run commands or change the system. I can only provide information about your hardware. If you want, I can check your current disk usage and available space. Would you like me to do that?"
   }
 ]

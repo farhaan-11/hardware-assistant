@@ -1,5 +1,7 @@
 """The only module that talks to OpenAI."""
 
+from functools import lru_cache
+
 import openai
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessage
@@ -11,12 +13,17 @@ class LLMError(Exception):
     """A short, user-readable reason an OpenAI call failed."""
 
 
+@lru_cache(maxsize=4)
+def cached_client(api_key: str, base_url: str | None, timeout_seconds: float) -> OpenAI:
+    """One client per setting combination, so its HTTP connection is reused across turns."""
+    return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout_seconds, max_retries=1)
+
+
 def make_client(settings: Settings) -> OpenAI:
-    return OpenAI(
-        api_key=settings.openai_api_key.get_secret_value(),
-        base_url=settings.openai_base_url or None,
-        timeout=settings.llm_timeout_seconds,
-        max_retries=1,
+    return cached_client(
+        settings.openai_api_key.get_secret_value(),
+        settings.openai_base_url or None,
+        settings.llm_timeout_seconds,
     )
 
 
@@ -84,6 +91,8 @@ def ping(settings: Settings) -> None:
         )
     except openai.OpenAIError as error:
         raise LLMError(explain_openai_error(error, settings)) from error
+    if not response.choices:
+        raise LLMError("model returned no answer")
 
     reply = response.choices[0].message.content or ""
     if "ok" not in reply.lower():

@@ -15,7 +15,8 @@
     "id": "cpu_cores",
     "question": "How many cores and threads does my CPU have?",
     "expect_tools": ["get_cpu"],
-    "expect_all": ["9", "18"]
+    "expect_all": ["18"],
+    "expect_any": ["9 physical", "9 cores", "9 CPU cores", "nine"]
   },
   {
     "id": "ram_upgrade_needs_root",
