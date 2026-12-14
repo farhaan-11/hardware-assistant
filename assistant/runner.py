@@ -34,6 +34,9 @@ ALLOWED_COMMANDS: dict[str, list[str]] = {
     "memory_slots": ["dmidecode", "-t", "memory"],
 }
 ROOT_ONLY_COMMANDS = {"memory_slots"}
+# Plain `sudo python` fails: root has no `python` command and no venv packages.
+# "$(which python)" is expanded by the user's shell first, so sudo gets the venv's python.
+SUDO_RERUN_COMMAND = 'sudo "$(which python)" -m assistant'
 
 ALLOWED_FILE_PATHS = (
     "/etc/os-release",
@@ -82,7 +85,7 @@ def run_command(name: str) -> CommandResult:
 
     program = ALLOWED_COMMANDS[name][0]
     if name in ROOT_ONLY_COMMANDS and not is_root():
-        return failure("needs_root", f"'{program}' needs root; rerun the assistant with sudo")
+        return failure("needs_root", f"'{program}' needs root; rerun the assistant with: {SUDO_RERUN_COMMAND}")
     folder = fixture_folder()
     if folder:
         return read_fixture_command(folder, name, program)

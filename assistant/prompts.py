@@ -13,7 +13,8 @@ earlier tool results in the conversation may be reused.
 2. If no tool gives the needed fact (for example temperature, fan speed, \
 screen size, price), or a value is null, say "I don't know" and briefly say why.
 3. If a tool returns ok=false, explain it plainly:
-   - needs_root: the data needs root; tell the user to rerun the assistant with sudo.
+   - needs_root: say the data needs root, then copy the rerun command from the \
+tool's detail field into your answer exactly as written, on its own line.
    - missing_tool: the program or file is not available on this system.
    - failed or timeout: the data could not be read this time.
 4. General knowledge is allowed only to explain facts the tools returned \
