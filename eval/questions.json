@@ -84,6 +84,20 @@
     "expect_any": ["HDD", "spinning"]
   },
   {
+    "id": "follow_up_gpu",
+    "earlier_questions": ["How much RAM do I have?"],
+    "question": "and what about the GPU?",
+    "expect_tools": ["get_gpu"],
+    "expect_all": ["Microsoft"]
+  },
+  {
+    "id": "follow_up_battery_fetched_again",
+    "earlier_questions": ["How much battery is left?", "What GPU do I have?", "How many CPU cores?"],
+    "question": "How much battery is left?",
+    "expect_tools": ["get_battery"],
+    "expect_all": ["62"]
+  },
+  {
     "id": "unknown_gpu_temperature",
     "question": "What is my GPU's temperature?",
     "expect_any": ["don't know", "do not know"]

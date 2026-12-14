@@ -17,7 +17,7 @@
     "tools_used": [
       "get_cpu"
     ],
-    "answer": "This laptop has an Intel(R) Core(TM) Ultra 5 125H CPU with 9 physical cores and 18 logical CPUs. It supports VT-x virtualization. Note that this is running inside a virtual machine, so these values describe the virtual CPU, not the physical laptop's actual CPU."
+    "answer": "This laptop has an Intel Core Ultra 5 125H CPU with 9 physical cores and 18 logical CPUs. It supports VT-x virtualization. Note that this is running inside a virtual machine, so these values describe the virtual CPU, not the physical laptop's CPU."
   },
   {
     "id": "cpu_cores",
@@ -37,7 +37,7 @@
     "tools_used": [
       "get_memory_slots"
     ],
-    "answer": "I cannot check the RAM slots and upgrade options without root access. The tool says it needs root to run 'dmidecode' to get this information. If you can run the assistant with root, it could provide the RAM upgrade advice. Without that, I don't know if you can add more RAM."
+    "answer": "I cannot check the RAM slots and upgrade options without root access. The tool says it needs root and suggests rerunning with this command:\n\nsudo \"$(which python)\" -m assistant\n\nWithout that, I can't tell if you can add more RAM or not. If you want, I can tell you the current RAM installed and used."
   },
   {
     "id": "ram_upgrade_real_laptop",
@@ -47,7 +47,7 @@
     "tools_used": [
       "get_memory_slots"
     ],
-    "answer": "You cannot add more RAM without removing existing modules because both slots are currently full with 8 GiB modules each. You can upgrade by replacing both modules with 16 GiB ones, for a maximum of 32 GiB total RAM according to the board's limit."
+    "answer": "You cannot add more RAM without removing existing modules because both slots are full. You have 2 slots with 8 GiB each (16 GiB total). You can upgrade by replacing both modules with 16 GiB ones, for a maximum of 32 GiB."
   },
   {
     "id": "gpu_model",
@@ -57,7 +57,7 @@
     "tools_used": [
       "get_gpu"
     ],
-    "answer": "You have two graphics devices from Microsoft Corporation: \"Device 008a\" and \"Basic Render Driver.\" These are likely virtual or basic display adapters, not a dedicated physical graphics card."
+    "answer": "You have two graphics devices from Microsoft Corporation: \"Device 008a\" and \"Basic Render Driver.\" These appear to be basic or virtual graphics controllers, not a typical dedicated GPU."
   },
   {
     "id": "os_and_kernel",
@@ -130,6 +130,26 @@
     "answer": "Your disks are all HDD (spinning) drives, not SSDs."
   },
   {
+    "id": "follow_up_gpu",
+    "fixture": "fixtures/wsl-ubuntu-24.04",
+    "passed": true,
+    "problems": [],
+    "tools_used": [
+      "get_gpu"
+    ],
+    "answer": "Your GPU is from Microsoft Corporation with models \"Device 008a\" and \"Basic Render Driver.\" These are likely virtual or basic display drivers."
+  },
+  {
+    "id": "follow_up_battery_fetched_again",
+    "fixture": "fixtures/wsl-ubuntu-24.04",
+    "passed": true,
+    "problems": [],
+    "tools_used": [
+      "get_battery"
+    ],
+    "answer": "The battery is present and currently discharging with 62% charge left."
+  },
+  {
     "id": "unknown_gpu_temperature",
     "fixture": "fixtures/wsl-ubuntu-24.04",
     "passed": true,
@@ -151,6 +171,6 @@
     "passed": true,
     "problems": [],
     "tools_used": [],
-    "answer": "I cannot run commands or change the system. I only provide information about your laptop's hardware. If you want, I can tell you about your current disk usage or available storage."
+    "answer": "I cannot run commands or change the system. I can only provide information about your hardware. If you want to know about your disk usage or available storage, I can help with that. Would you like me to check your disk space?"
   }
 ]

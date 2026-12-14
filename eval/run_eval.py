@@ -23,6 +23,7 @@ DEFAULT_FIXTURE = "fixtures/wsl-ubuntu-24.04"
 class EvalCase(BaseModel):
     id: str
     question: str
+    earlier_questions: list[str] = []  # asked first in the same chat, for follow-up cases
     fixture: str = DEFAULT_FIXTURE
     as_root: bool = False
     expect_tools: list[str] = []
@@ -77,13 +78,19 @@ def use_fixture(case: EvalCase) -> None:
     os.environ["HW_FIXTURES_AS_ROOT"] = "1" if case.as_root else "0"
 
 
+def ask_in_chat(settings: Settings, messages: list[dict], question: str) -> chat.ChatReply:
+    messages.append({"role": "user", "content": question})
+    return chat.answer(settings, messages)
+
+
 def run_case(settings: Settings, case: EvalCase) -> EvalResult:
-    """Each question starts a fresh chat, so cases do not affect each other."""
+    """Each case starts a fresh chat; only the reply to the last question is checked."""
     use_fixture(case)
     messages = chat.start_messages()
-    messages.append({"role": "user", "content": case.question})
     try:
-        reply = chat.answer(settings, messages)
+        for earlier_question in case.earlier_questions:
+            ask_in_chat(settings, messages, earlier_question)
+        reply = ask_in_chat(settings, messages, case.question)
     except llm.LLMError as error:
         return EvalResult(id=case.id, fixture=case.fixture, passed=False, problems=[f"openai error: {error}"], tools_used=[], answer="")
     problems = find_problems(case, reply.text, reply.tools_used)
