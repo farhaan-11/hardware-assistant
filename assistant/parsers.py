@@ -11,6 +11,18 @@ BYTES_PER_GIB = 1024**3
 BYTES_PER_GB = 1000**3
 GPU_CLASSES = {"VGA compatible controller", "3D controller", "Display controller"}
 SKIPPED_DISK_PREFIXES = ("loop", "zram", "ram")
+SKIPPED_SYSFS_DISK_PREFIXES = SKIPPED_DISK_PREFIXES + ("sr", "dm-", "md")
+SYSFS_SECTOR_BYTES = 512
+PCI_DISPLAY_CLASSES = {"0x0300": "VGA compatible controller", "0x0302": "3D controller", "0x0380": "Display controller"}
+PCI_VENDOR_NAMES = {
+    "0x8086": "Intel Corporation",
+    "0x10de": "NVIDIA Corporation",
+    "0x1002": "Advanced Micro Devices, Inc. [AMD/ATI]",
+    "0x1414": "Microsoft Corporation",
+    "0x15ad": "VMware",
+    "0x1af4": "Red Hat, Inc. (virtio)",
+    "0x1234": "QEMU",
+}
 SOLDERED_FORM_FACTORS = {"Row Of Chips", "Chip"}
 UNKNOWN_VALUES = {"Unknown", "Not Specified", "Not Provided", "None", ""}
 SIZE_UNITS_IN_GIB = {"KB": 1 / 1024**2, "MB": 1 / 1024, "GB": 1, "TB": 1024}
@@ -144,6 +156,121 @@ def parse_gpu(raw: str) -> dict:
         if len(parts) >= 4 and parts[1] in GPU_CLASSES:
             gpus.append({"vendor": parts[2], "model": parts[3], "pci_class": parts[1]})
     return {"gpus": gpus}
+
+
+def split_cpuinfo_blocks(raw: str) -> list[dict[str, str]]:
+    """/proc/cpuinfo has one 'key : value' block per logical CPU, split by blank lines."""
+    blocks: list[dict[str, str]] = []
+    for block_text in raw.strip().split("\n\n"):
+        fields: dict[str, str] = {}
+        for line in block_text.splitlines():
+            if ":" in line:
+                key, value = line.split(":", 1)
+                fields[key.strip()] = value.strip()
+        if fields:
+            blocks.append(fields)
+    return blocks
+
+
+def virtualization_from_flags(flags: list[str]) -> str | None:
+    if "vmx" in flags:
+        return "VT-x"
+    if "svm" in flags:
+        return "AMD-V"
+    return None
+
+
+def parse_cpuinfo(raw: str) -> dict:
+    """Fallback for lscpu; gives the same keys, null where /proc/cpuinfo has no value."""
+    blocks = split_cpuinfo_blocks(raw)
+    processor_blocks = [block for block in blocks if "processor" in block]
+    if not processor_blocks or "model name" not in processor_blocks[0]:
+        raise ParseError("/proc/cpuinfo has no 'model name'")
+
+    first = processor_blocks[0]
+    flags = first.get("flags", "").split()
+    socket_ids = {block.get("physical id", "0") for block in processor_blocks}
+    cores_per_socket = to_int(first.get("cpu cores"))
+    physical_cores = cores_per_socket * len(socket_ids) if cores_per_socket else None
+    logical_cpus = len(processor_blocks)
+    return {
+        "model": first["model name"],
+        "vendor": first.get("vendor_id"),
+        "architecture": None,
+        "physical_cores": physical_cores,
+        "logical_cpus": logical_cpus,
+        "threads_per_core": logical_cpus // physical_cores if physical_cores else None,
+        "sockets": len(socket_ids),
+        "max_mhz": None,
+        "l3_cache": None,
+        "virtualization_support": virtualization_from_flags(flags),
+        "running_inside_vm": "hypervisor" in flags,
+    }
+
+
+def parse_meminfo(raw: str) -> dict:
+    """Fallback for free; 'used' = total - available, the same rule newer free uses."""
+    kib_values: dict[str, int] = {}
+    for line in raw.splitlines():
+        parts = line.replace(":", " ").split()
+        if len(parts) >= 2 and parts[1].isdigit():
+            kib_values[parts[0]] = int(parts[1])
+    if "MemTotal" not in kib_values:
+        raise ParseError("/proc/meminfo has no MemTotal")
+
+    total_bytes = kib_values["MemTotal"] * 1024
+    available_bytes = kib_values["MemAvailable"] * 1024 if "MemAvailable" in kib_values else None
+    used_bytes = total_bytes - available_bytes if available_bytes is not None else None
+    return {
+        "total_gib": bytes_to_gib(total_bytes),
+        "used_gib": bytes_to_gib(used_bytes) if used_bytes is not None else None,
+        "available_gib": bytes_to_gib(available_bytes) if available_bytes is not None else None,
+        "swap_total_gib": bytes_to_gib(kib_values.get("SwapTotal", 0) * 1024),
+    }
+
+
+def parse_sysfs_gpus(devices: list[dict[str, str]]) -> dict:
+    """Fallback for lspci: PCI devices whose class starts with 0x03 (display).
+    Without the pci.ids name list only the vendor is known, so model stays null."""
+    gpus = []
+    for device in devices:
+        class_code = device.get("class", "")[:6]
+        if not class_code.startswith("0x03"):
+            continue
+        vendor_id = device.get("vendor", "")
+        gpus.append({
+            "vendor": PCI_VENDOR_NAMES.get(vendor_id, f"unknown vendor {vendor_id}"),
+            "model": None,
+            "pci_class": PCI_DISPLAY_CLASSES.get(class_code, "Display controller"),
+            "device_id": device.get("device"),
+        })
+    return {"gpus": gpus}
+
+
+def disk_connection_from_name(name: str) -> str | None:
+    if name.startswith("nvme"):
+        return "nvme"
+    if name.startswith("mmcblk"):
+        return "mmc"
+    return None
+
+
+def parse_sysfs_disks(devices: list[dict[str, str]]) -> dict:
+    """Fallback for lsblk: /sys/block sizes are always in 512-byte sectors."""
+    disks = []
+    for device in devices:
+        name = device.get("name", "")
+        sector_count = to_int(device.get("size"))
+        if name.startswith(SKIPPED_SYSFS_DISK_PREFIXES) or not sector_count:
+            continue
+        disks.append({
+            "name": name,
+            "size_gb": bytes_to_gb(sector_count * SYSFS_SECTOR_BYTES),
+            "model": (device.get("model") or "").strip() or None,
+            "kind": "HDD (spinning)" if is_rotational(device.get("rotational")) else "SSD",
+            "connection": disk_connection_from_name(name),
+        })
+    return {"disks": disks}
 
 
 def parse_os_release(raw: str) -> dict:

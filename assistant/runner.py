@@ -39,6 +39,10 @@ ALLOWED_FILE_PATHS = (
     "/etc/os-release",
     "/sys/class/power_supply",
     "/sys/class/dmi/id",
+    "/proc/cpuinfo",
+    "/proc/meminfo",
+    "/sys/bus/pci/devices",
+    "/sys/block",
 )
 
 ErrorKind = Literal["not_allowed", "missing_tool", "needs_root", "failed", "timeout"]

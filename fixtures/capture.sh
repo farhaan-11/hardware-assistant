@@ -14,7 +14,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 redact() {
-  sed -E 's/^([[:space:]]*(Serial Number|Asset Tag|UUID)[[:space:]]*:).*/\1 [REDACTED]/I'
+  sed -E 's/^([[:space:]]*(Serial( Number)?|Asset Tag|UUID)[[:space:]]*:).*/\1 [REDACTED]/I'
 }
 
 save_command() {
@@ -59,6 +59,19 @@ for folder in /sys/class/power_supply/*; do
 done
 for name in sys_vendor product_name product_version board_vendor board_name; do
   save_file "/sys/class/dmi/id/$name"
+done
+# Fallback files, used when lscpu / free / lspci / lsblk are missing.
+save_file /proc/cpuinfo
+save_file /proc/meminfo
+for folder in /sys/bus/pci/devices/*; do
+  for name in class vendor device; do
+    save_file "$folder/$name"
+  done
+done
+for folder in /sys/block/*; do
+  for name in size queue/rotational device/model; do
+    save_file "$folder/$name"
+  done
 done
 echo "saved  files ($(find "$output_folder/files" -type f | wc -l) system files)"
 

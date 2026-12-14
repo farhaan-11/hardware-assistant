@@ -9,6 +9,12 @@ from assistant.runner import CommandResult, ErrorKind
 
 POWER_SUPPLY_FOLDER = "/sys/class/power_supply"
 DMI_FOLDER = "/sys/class/dmi/id"
+CPUINFO_FILE = "/proc/cpuinfo"
+MEMINFO_FILE = "/proc/meminfo"
+PCI_DEVICES_FOLDER = "/sys/bus/pci/devices"
+PCI_DEVICE_FILE_NAMES = ("class", "vendor", "device")
+BLOCK_DEVICES_FOLDER = "/sys/block"
+BLOCK_DEVICE_FILE_NAMES = ("size", "queue/rotational", "device/model")
 LAPTOP_MODEL_FILE_NAMES = ("sys_vendor", "product_name", "product_version", "board_vendor", "board_name")
 BATTERY_FILE_NAMES = (
     "status", "capacity", "energy_full", "energy_full_design", "charge_full",
@@ -36,20 +42,88 @@ def parse_result(result: CommandResult, parser: Callable[[str], dict]) -> ToolRe
         return tool_failure("failed", f"unexpected output format: {error}")
 
 
+def with_source(result: ToolResult, source: str) -> ToolResult:
+    if result.ok and result.data is not None:
+        result.data["source"] = source
+    return result
+
+
+def with_fallback(
+    command_name: str,
+    parser: Callable[[str], dict],
+    fallback: Callable[[], ToolResult],
+    fallback_source: str,
+) -> ToolResult:
+    """Tries the command first; if it is missing or fails, reads the kernel's own files.
+    When both fail, the command's error is returned (it is the clearer one)."""
+    command_result = parse_result(runner.run_command(command_name), parser)
+    program = runner.ALLOWED_COMMANDS[command_name][0]
+    if command_result.ok:
+        return with_source(command_result, program)
+    fallback_result = fallback()
+    if fallback_result.ok:
+        return with_source(fallback_result, fallback_source)
+    return command_result
+
+
+def read_files_in_folder(folder: str, file_names: tuple[str, ...]) -> dict[str, str]:
+    """Reads the given small files of one /sys folder; missing ones are skipped."""
+    values: dict[str, str] = {}
+    for file_name in file_names:
+        result = runner.read_allowed_file(f"{folder}/{file_name}")
+        if result.ok:
+            values[file_name.split("/")[-1]] = result.output.strip()
+    return values
+
+
+def read_sysfs_devices(folder: str, file_names: tuple[str, ...]) -> ToolResult:
+    """One dict per entry of a /sys folder, with 'name' plus the requested files."""
+    listing = runner.list_allowed_folder(folder)
+    if not listing.ok:
+        return tool_failure(listing.error or "failed", listing.detail)
+    devices = []
+    for entry_name in listing.output.splitlines():
+        values = read_files_in_folder(f"{folder}/{entry_name}", file_names)
+        devices.append({"name": entry_name, **values})
+    return ToolResult(ok=True, data={"devices": devices})
+
+
+def cpu_from_proc() -> ToolResult:
+    return parse_result(runner.read_allowed_file(CPUINFO_FILE), parsers.parse_cpuinfo)
+
+
+def memory_from_proc() -> ToolResult:
+    return parse_result(runner.read_allowed_file(MEMINFO_FILE), parsers.parse_meminfo)
+
+
+def gpus_from_sysfs() -> ToolResult:
+    listing = read_sysfs_devices(PCI_DEVICES_FOLDER, PCI_DEVICE_FILE_NAMES)
+    if not listing.ok or listing.data is None:
+        return listing
+    return ToolResult(ok=True, data=parsers.parse_sysfs_gpus(listing.data["devices"]))
+
+
+def disks_from_sysfs() -> ToolResult:
+    listing = read_sysfs_devices(BLOCK_DEVICES_FOLDER, BLOCK_DEVICE_FILE_NAMES)
+    if not listing.ok or listing.data is None:
+        return listing
+    return ToolResult(ok=True, data=parsers.parse_sysfs_disks(listing.data["devices"]))
+
+
 def get_cpu() -> ToolResult:
-    return parse_result(runner.run_command("cpu"), parsers.parse_cpu)
+    return with_fallback("cpu", parsers.parse_cpu, cpu_from_proc, CPUINFO_FILE)
 
 
 def get_memory() -> ToolResult:
-    return parse_result(runner.run_command("memory"), parsers.parse_memory)
+    return with_fallback("memory", parsers.parse_memory, memory_from_proc, MEMINFO_FILE)
 
 
 def get_disks() -> ToolResult:
-    return parse_result(runner.run_command("disks"), parsers.parse_disks)
+    return with_fallback("disks", parsers.parse_disks, disks_from_sysfs, BLOCK_DEVICES_FOLDER)
 
 
 def get_gpu() -> ToolResult:
-    return parse_result(runner.run_command("gpu"), parsers.parse_gpu)
+    return with_fallback("gpu", parsers.parse_gpu, gpus_from_sysfs, PCI_DEVICES_FOLDER)
 
 
 def get_os() -> ToolResult:

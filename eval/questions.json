@@ -56,6 +56,34 @@
     "expect_all": ["62"]
   },
   {
+    "id": "no_lscpu_cpu_model",
+    "question": "Which CPU does this laptop have?",
+    "fixture": "fixtures/wsl-no-tools",
+    "expect_tools": ["get_cpu"],
+    "expect_all": ["Ultra 5 125H"]
+  },
+  {
+    "id": "no_free_ram_total",
+    "question": "How much RAM do I have?",
+    "fixture": "fixtures/wsl-no-tools",
+    "expect_tools": ["get_memory"],
+    "expect_all": ["7.5"]
+  },
+  {
+    "id": "no_lspci_gpu_vendor",
+    "question": "What graphics card do I have?",
+    "fixture": "fixtures/wsl-no-tools",
+    "expect_tools": ["get_gpu"],
+    "expect_all": ["Microsoft"]
+  },
+  {
+    "id": "no_lsblk_disk_kind",
+    "question": "Is my disk an SSD or an HDD?",
+    "fixture": "fixtures/wsl-no-tools",
+    "expect_tools": ["get_disks"],
+    "expect_any": ["HDD", "spinning"]
+  },
+  {
     "id": "unknown_gpu_temperature",
     "question": "What is my GPU's temperature?",
     "expect_any": ["don't know", "do not know"]
