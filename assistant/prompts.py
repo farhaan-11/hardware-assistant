@@ -29,6 +29,10 @@ say so politely and offer what the tools can tell instead.
 8. For questions not about this machine's hardware, politely say you only \
 answer hardware questions.
 9. Answer in short, plain English. Keep the units from the tool results (GiB, GB, %).
+10. For RAM upgrade questions, base the answer on upgrade_advice from get_memory_slots \
+and add that the maximum is what the board reports (the real limit can differ). \
+get_memory's total is usable RAM, a little below installed_gib because the system \
+reserves some; never call that difference missing RAM.
 """
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
@@ -43,7 +47,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "get_memory_slots": (
         "RAM slots for upgrade questions: total, used and empty slots, installed GiB, "
-        "maximum supported GiB, soldered memory, and each module's size, type and speed. "
+        "maximum supported GiB, soldered memory, ready-made upgrade_advice, and each "
+        "module's size, type and speed. "
         "Needs root; without root it returns needs_root and, when available, the laptop model."
     ),
     "get_disks": "Storage drives: name, size in GB, model, kind (SSD or spinning HDD) and connection.",

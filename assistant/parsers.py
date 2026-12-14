@@ -7,6 +7,8 @@ Disks are reported in GB (10^9 bytes), like the size printed on the disk box.
 import json
 import shlex
 
+from pydantic import BaseModel
+
 BYTES_PER_GIB = 1024**3
 BYTES_PER_GB = 1000**3
 GPU_CLASSES = {"VGA compatible controller", "3D controller", "Display controller"}
@@ -288,8 +290,14 @@ def parse_os_release(raw: str) -> dict:
     }
 
 
-def split_dmidecode_blocks(raw: str) -> list[tuple[str, dict[str, str]]]:
-    """Each block: 'Handle ...' line, a title line, then tab-indented 'Key: Value' lines."""
+class DmiBlock(BaseModel):
+    handle: str
+    title: str
+    fields: dict[str, str]
+
+
+def split_dmidecode_blocks(raw: str) -> list[DmiBlock]:
+    """Each block: 'Handle 0x0012, DMI type 16, ...' line, a title line, then tab-indented 'Key: Value' lines."""
     blocks = []
     for block_text in raw.split("\n\n"):
         lines = [line for line in block_text.splitlines() if line.strip()]
@@ -300,7 +308,8 @@ def split_dmidecode_blocks(raw: str) -> list[tuple[str, dict[str, str]]]:
             if ":" in line and line.startswith("\t") and not line.startswith("\t\t"):
                 key, value = line.strip().split(":", 1)
                 fields[key.strip()] = value.strip()
-        blocks.append((lines[1].strip(), fields))
+        handle = lines[0].split(",")[0].removeprefix("Handle").strip()
+        blocks.append(DmiBlock(handle=handle, title=lines[1].strip(), fields=fields))
     return blocks
 
 
@@ -329,23 +338,77 @@ def parse_memory_module(fields: dict[str, str]) -> dict:
     }
 
 
+def system_memory_blocks(blocks: list[DmiBlock]) -> tuple[list[DmiBlock], list[DmiBlock]]:
+    """Keeps only RAM arrays (Use: System Memory) and the slots that belong to them.
+    Some boards also list flash or video memory arrays, which are not RAM slots."""
+    arrays = [block for block in blocks if block.title == "Physical Memory Array"]
+    devices = [block for block in blocks if block.title == "Memory Device"]
+    system_arrays = [block for block in arrays if block.fields.get("Use") == "System Memory"]
+    if not system_arrays:
+        return arrays, devices
+    system_handles = {block.handle for block in system_arrays}
+    system_devices = [block for block in devices if block.fields.get("Array Handle") in system_handles]
+    return system_arrays, system_devices
+
+
+def upgrade_advice(
+    total_slots: int,
+    empty_slots: int,
+    replaceable_slots: int,
+    soldered_gib: float,
+    installed_gib: float,
+    max_gib: float | None,
+) -> str | None:
+    """The upgrade answer, worked out here so the LLM does not have to do the maths.
+    Assumes the board's maximum is shared equally by its slots (true for most laptops)."""
+    if max_gib is None:
+        return None
+    if installed_gib >= max_gib:
+        return f"Already at the maximum the board reports ({max_gib:g} GiB)."
+    max_per_slot = max_gib / total_slots
+    if empty_slots > 0:
+        largest_stick = min(max_per_slot, max_gib - installed_gib)
+        return (
+            f"Empty slots: {empty_slots} of {total_slots}. Each empty slot takes a module of up to "
+            f"{largest_stick:g} GiB; the board maximum is {max_gib:g} GiB."
+        )
+    reachable_gib = min(max_gib, soldered_gib + replaceable_slots * max_per_slot)
+    if replaceable_slots == 0 or reachable_gib <= installed_gib:
+        return "All slots are full and the memory cannot be raised by replacing modules."
+    return (
+        f"All {total_slots} slots are full. Replacing the {replaceable_slots} removable module(s) "
+        f"with {max_per_slot:g} GiB modules gives {reachable_gib:g} GiB."
+    )
+
+
 def parse_memory_slots(raw: str) -> dict:
-    blocks = split_dmidecode_blocks(raw)
-    arrays = [fields for title, fields in blocks if title == "Physical Memory Array"]
-    modules = [parse_memory_module(fields) for title, fields in blocks if title == "Memory Device"]
+    arrays, devices = system_memory_blocks(split_dmidecode_blocks(raw))
+    modules = [parse_memory_module(block.fields) for block in devices]
     if not modules:
         raise ParseError("dmidecode shows no memory devices (no DMI data on this system?)")
 
     installed = [module for module in modules if module["size_gib"] is not None]
-    max_capacities = [size_to_gib(array.get("Maximum Capacity")) for array in arrays]
+    soldered = [module for module in installed if module["form_factor"] in SOLDERED_FORM_FACTORS]
+    max_capacities = [size_to_gib(block.fields.get("Maximum Capacity")) for block in arrays]
     known_capacities = [capacity for capacity in max_capacities if capacity is not None]
+    installed_gib = round(sum(module["size_gib"] for module in installed), 1)
+    max_gib = round(sum(known_capacities), 1) if known_capacities else None
+    empty_slots = len(modules) - len(installed)
     return {
         "total_slots": len(modules),
         "used_slots": len(installed),
-        "empty_slots": len(modules) - len(installed),
-        "installed_gib": round(sum(module["size_gib"] for module in installed), 1),
-        "max_capacity_gib": round(sum(known_capacities), 1) if known_capacities else None,
-        "has_soldered_memory": any(module["form_factor"] in SOLDERED_FORM_FACTORS for module in installed),
+        "empty_slots": empty_slots,
+        "installed_gib": installed_gib,
+        "max_capacity_gib": max_gib,
+        "has_soldered_memory": bool(soldered),
+        "upgrade_advice": upgrade_advice(
+            total_slots=len(modules),
+            empty_slots=empty_slots,
+            replaceable_slots=len(installed) - len(soldered),
+            soldered_gib=sum(module["size_gib"] for module in soldered),
+            installed_gib=installed_gib,
+            max_gib=max_gib,
+        ),
         "modules": modules,
     }
 
