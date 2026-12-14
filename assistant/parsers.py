@@ -36,6 +36,10 @@ class ParseError(ValueError):
     """Raised when raw output does not have the expected format."""
 
 
+class NoDataError(ParseError):
+    """The command worked, but this machine does not expose the data (e.g. no DMI in a VM)."""
+
+
 def bytes_to_gib(byte_count: int) -> float:
     return round(byte_count / BYTES_PER_GIB, 1)
 
@@ -385,7 +389,10 @@ def parse_memory_slots(raw: str) -> dict:
     arrays, devices = system_memory_blocks(split_dmidecode_blocks(raw))
     modules = [parse_memory_module(block.fields) for block in devices]
     if not modules:
-        raise ParseError("dmidecode shows no memory devices (no DMI data on this system?)")
+        raise NoDataError(
+            "this system has no DMI/SMBIOS memory table (common inside virtual machines "
+            "such as WSL2), so RAM slots cannot be read"
+        )
 
     installed = [module for module in modules if module["size_gib"] is not None]
     soldered = [module for module in installed if module["form_factor"] in SOLDERED_FORM_FACTORS]

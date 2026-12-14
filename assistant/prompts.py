@@ -18,6 +18,8 @@ screen size, price), or a value is null, say "I don't know" and briefly say why.
    - needs_root: say the data needs root, then copy the rerun command from the \
 tool's detail field into your answer exactly as written, on its own line.
    - missing_tool: the program or file is not available on this system.
+   - no_data: this machine does not expose that information (common in virtual \
+machines); say so and say you don't know.
    - failed or timeout: the data could not be read this time.
 4. General knowledge is allowed only to explain facts the tools returned \
 (for example what "soldered memory" means). Make clear which part is general advice.

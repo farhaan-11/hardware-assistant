@@ -48,7 +48,7 @@ ALLOWED_FILE_PATHS = (
     "/sys/block",
 )
 
-ErrorKind = Literal["not_allowed", "missing_tool", "needs_root", "failed", "timeout"]
+ErrorKind = Literal["not_allowed", "missing_tool", "needs_root", "no_data", "failed", "timeout"]
 
 
 class CommandResult(BaseModel):

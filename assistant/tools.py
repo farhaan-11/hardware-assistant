@@ -38,6 +38,8 @@ def parse_result(result: CommandResult, parser: Callable[[str], dict]) -> ToolRe
         return tool_failure(result.error or "failed", result.detail)
     try:
         return ToolResult(ok=True, data=parser(result.output))
+    except parsers.NoDataError as error:
+        return tool_failure("no_data", str(error))
     except parsers.ParseError as error:
         return tool_failure("failed", f"unexpected output format: {error}")
 
